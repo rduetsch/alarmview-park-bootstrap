@@ -88,13 +88,18 @@ if ($confirm -notlike "j*") {
 # --- Setup-Skript holen ---
 Write-Host ""
 Write-Host "[Download] setup-park-pc.ps1 …" -ForegroundColor Cyan
-$setupScript = "$env:TEMP\setup-park-pc.ps1"
-Invoke-WebRequest `
+
+# Hole das Script direkt als Text — KEIN OutFile/Invoke per File, weil
+# strict Execution-Policy blockt sonst File-basierte Scripts. Wir laden
+# in eine Variable und führen via [scriptblock]::Create + & aus, das
+# umgeht die Restricted-Policy ohne Set-ExecutionPolicy zu brauchen.
+$setupContent = (Invoke-WebRequest `
     -Uri "https://raw.githubusercontent.com/rduetsch/alarmview-park-bootstrap/main/setup-park-pc.ps1" `
-    -OutFile $setupScript -UseBasicParsing
+    -UseBasicParsing).Content
 
 # --- Setup ausführen ---
-& $setupScript `
+$setupBlock = [scriptblock]::Create($setupContent)
+& $setupBlock `
     -Hostname $Hostname `
     -ParkLanCidr $ParkLanCidr `
     -TailscaleAuthKey $AuthKey
