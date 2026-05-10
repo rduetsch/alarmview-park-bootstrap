@@ -133,20 +133,29 @@ Write-Step "[3/5] Tailscale up als Subnet-Router …"
 if ($DryRun) {
     Write-Ok "DRY-RUN: würde 'tailscale up' mit advertise-routes=$ParkLanCidr aufrufen"
 } else {
-    $tsArgs = @(
+    # Erstversuch MIT Tags. Wenn ACL die Tags nicht kennt, schlägt das
+    # fehl mit Exit-Code != 0 → silent retry ohne Tags damit Park-PC
+    # trotzdem im Tailnet landet (Tags sind nice-to-have, Routing ist Pflicht).
+    $baseTsArgs = @(
         "up",
         "--auth-key=$TailscaleAuthKey",
         "--hostname=$Hostname",
         "--advertise-routes=$ParkLanCidr",
-        "--advertise-tags=tag:park,tag:subnet-router",
         "--accept-routes",
         "--unattended",
         "--reset"
     )
-    Write-Host "    $tailscaleExe $($tsArgs -join ' ')"
-    & $tailscaleExe @tsArgs
+    $withTags = $baseTsArgs + "--advertise-tags=tag:park,tag:subnet-router"
+
+    Write-Host "    Try 1: mit Tags …"
+    & $tailscaleExe @withTags 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        throw "tailscale up fehlgeschlagen (exit=$LASTEXITCODE)"
+        Write-Host "    Tags nicht in ACL — Retry ohne Tags …" -ForegroundColor Yellow
+        & $tailscaleExe @baseTsArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "tailscale up fehlgeschlagen (exit=$LASTEXITCODE) — auch ohne Tags"
+        }
+        Write-Warn "Tags nicht gesetzt — später ACL anpassen + 'tailscale set --advertise-tags=…'"
     }
     Start-Sleep -Seconds 3
     $tsIp = & $tailscaleExe ip --4 2>$null | Select-Object -First 1
